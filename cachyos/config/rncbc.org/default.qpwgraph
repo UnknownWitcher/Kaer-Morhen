@@ -1,0 +1,150 @@
+<!DOCTYPE patchbay>
+<patchbay name="default" version="1.0.4">
+ <items>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="ARC Raiders-2" port="ARC Raiders:output_FL"/>
+   <input node="Game Chat (Capture)" port="Game Chat (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Chromium" port="Chromium:output_FR"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Game Chat (Playback)" port="Game Chat (Playback):output_FL"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox" port="Firefox:output_FR"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Media-Player (Playback)" port="Media-Player (Playback):output_FL"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Chromium-1" port="Chromium:output_FR"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Plex" port="Plex:output_FL"/>
+   <input node="Desktop (Capture)" port="Desktop (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="haruna" port="haruna:output_FR"/>
+   <input node="Desktop (Capture)" port="Desktop (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox-4" port="Firefox:output_FL"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="haruna" port="haruna:output_FL"/>
+   <input node="Desktop (Capture)" port="Desktop (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox-1" port="Firefox:output_FL"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox-1" port="Firefox:output_FR"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Rocket League" port="Rocket League:output_FL"/>
+   <input node="Game (Capture)" port="Game (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Chromium" port="Chromium:output_FL"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox-2" port="Firefox:output_FR"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="ARC Raiders-2" port="ARC Raiders:output_FR"/>
+   <input node="Game Chat (Capture)" port="Game Chat (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="WEBRTC VoiceEngine" port="WEBRTC VoiceEngine:output_FL"/>
+   <input node="Voice Chat (Capture)" port="Voice Chat (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Desktop (Playback)" port="Desktop (Playback):output_FR"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox" port="Firefox:output_FL"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Voice Chat (Playback)" port="Voice Chat (Playback):output_FR"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Game (Playback)" port="Game (Playback):output_FL"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Media-Player (Playback)" port="Media-Player (Playback):output_FR"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Desktop (Playback)" port="Desktop (Playback):output_FL"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox-2" port="Firefox:output_FL"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Game Chat (Playback)" port="Game Chat (Playback):output_FR"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Game (Playback)" port="Game (Playback):output_FR"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Phasmophobia.exe" port="Phasmophobia.exe:output_FR"/>
+   <input node="Game (Capture)" port="Game (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Chromium-1" port="Chromium:output_FL"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox-3" port="Firefox:output_FR"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Rocket League" port="Rocket League:output_FR"/>
+   <input node="Game (Capture)" port="Game (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox-4" port="Firefox:output_FR"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Firefox-3" port="Firefox:output_FL"/>
+   <input node="Media-Player (Capture)" port="Media-Player (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Plex" port="Plex:output_FR"/>
+   <input node="Desktop (Capture)" port="Desktop (Capture):playback_FR"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Voice Chat (Playback)" port="Voice Chat (Playback):output_FL"/>
+   <input node="Fosi Audio K5 Pro Analog Stereo" port="Fosi Audio K5 Pro:playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="Phasmophobia.exe" port="Phasmophobia.exe:output_FL"/>
+   <input node="Game (Capture)" port="Game (Capture):playback_FL"/>
+  </item>
+  <item node-type="pipewire" port-type="pipewire-audio">
+   <output node="WEBRTC VoiceEngine" port="WEBRTC VoiceEngine:output_FR"/>
+   <input node="Voice Chat (Capture)" port="Voice Chat (Capture):playback_FR"/>
+  </item>
+ </items>
+</patchbay>
+
