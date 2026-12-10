@@ -1,0 +1,138 @@
+#!/bin/bash
+# ---------------------------------------------------------
+# ntsm-ctl — status, stop, and restart control for ntsm profiles.
+#
+# Usage:
+#   ntsm-ctl status [profile]
+#   ntsm-ctl stop <profile>
+#   ntsm-ctl restart <profile>
+#   ntsm-ctl list
+# ---------------------------------------------------------
+
+set -Eeuo pipefail
+
+SELF_DIR="$(dirname "$(readlink -f "$0")")"
+NTSM_LIB="${SELF_DIR}/../lib/ntsm/ntsm-common.sh"
+[[ -f "${NTSM_LIB}" ]] || NTSM_LIB="${SELF_DIR}/ntsm-common.sh"
+# shellcheck source=/dev/null
+source "${NTSM_LIB}"
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") <command> [profile]
+
+Commands:
+  status [profile]    Show health/ref-count status for one or all profiles
+  stop <profile>      Force-tear-down a namespace regardless of ref count
+  restart <profile>   Reconcile the WireGuard config (wg syncconf) without
+                       killing apps already running in the namespace
+  list                List all known profiles and whether they are active
+EOF
+  exit 0
+}
+
+[[ $# -lt 1 ]] && usage
+CMD="$1"; shift
+
+all_profiles() {
+  shopt -s nullglob
+  local f
+  for f in "${NTSM_STATE_DIR}"/*.refs; do
+    basename "${f}" .refs
+  done
+  shopt -u nullglob
+}
+
+print_status() {
+  local profile="$1" iface refs up hs ts
+
+  iface="$(profile_iface "${profile}")"
+  refs="$(ref_count "${profile}")"
+  up="no"
+  namespace_exists "${profile}" && up="yes"
+
+  hs="n/a"
+  if [[ "${up}" == "yes" ]]; then
+    ts="$(ns_exec "${profile}" wg show "${iface}" latest-handshakes 2>/dev/null | awk '{print $2; exit}')"
+    if [[ -n "${ts}" && "${ts}" != "0" ]]; then
+      hs="$(( $(date +%s) - ts ))s ago"
+    else
+      hs="never"
+    fi
+  fi
+
+  printf "profile=%-12s namespace_up=%-4s refs=%-3s last_handshake=%s\n" \
+    "${profile}" "${up}" "${refs}" "${hs}"
+}
+
+stop_profile_locked() {
+  local profile="$1"
+  namespace_exists "${profile}" && stop_namespace "${profile}"
+  rm -f "$(profile_refs "${profile}")" "$(profile_user "${profile}")" "$(profile_gw "${profile}")"
+  return 0
+}
+
+case "${CMD}" in
+  status)
+    require_root
+    if [[ $# -ge 1 ]]; then
+      print_status "$1"
+    else
+      profiles="$(all_profiles)"
+      if [[ -z "${profiles}" ]]; then
+        log_info "No active ntsm profiles."
+      else
+        while IFS= read -r p; do
+          print_status "${p}"
+        done <<< "${profiles}"
+      fi
+    fi
+    ;;
+
+  list)
+    require_root
+    profiles="$(all_profiles)"
+    if [[ -z "${profiles}" ]]; then
+      log_info "No active ntsm profiles."
+    else
+      printf '%s\n' "${profiles}"
+    fi
+    ;;
+
+  stop)
+    require_root
+    [[ $# -ge 1 ]] || { log_error "Usage: $(basename "$0") stop <profile>"; exit 1; }
+    profile="$1"
+    with_profile_lock "${profile}" stop_profile_locked "${profile}"
+    log_done "Profile '${profile}' stopped."
+    ;;
+
+  restart)
+    require_root
+    require_cmd wg
+    [[ $# -ge 1 ]] || { log_error "Usage: $(basename "$0") restart <profile>"; exit 1; }
+    profile="$1"
+
+    if ! namespace_exists "${profile}"; then
+      log_error "Profile '${profile}' is not active — use ntsm-launch to start it."
+      exit 1
+    fi
+
+    resolve_profile "${profile}"          # -> PROFILE, WG_CONF, WG_IFACE
+    parse_wg_config "${WG_CONF}"          # re-reads Endpoint etc. in case it changed
+    stripped="$(write_stripped_conf "${WG_CONF}" "${PROFILE}")"
+
+    log_info "Reconciling WireGuard config for '${PROFILE}' (wg syncconf)"
+    ns_exec "${PROFILE}" wg syncconf "${WG_IFACE}" "${stripped}"
+    log_done "Profile '${PROFILE}' reconciled without disrupting running apps."
+    ;;
+
+  -h|--help)
+    usage
+    ;;
+
+  *)
+    log_error "Unknown command: '${CMD}'"
+    usage
+    ;;
+esac

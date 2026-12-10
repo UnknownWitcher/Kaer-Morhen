@@ -1,0 +1,12 @@
+[Unit]
+Description=NTSM namespace/VPN health watchdog
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/ntsm-watchdog
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

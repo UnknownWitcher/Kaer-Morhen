@@ -1,0 +1,207 @@
+#!/bin/bash
+# ---------------------------------------------------------
+# ntsm-watchdog — Namespace monitor daemon.
+#
+# Owns the lifecycle of every ntsm namespace once ntsm-launch has created
+# it: tears a namespace down when its ref count reaches zero, and sends
+# desktop notifications if a tunnel's health check fails.
+#
+# Started on demand by ntsm-launch (preferably via the ntsm-watchdog.service
+# systemd unit; falls back to a self-managed PID file otherwise). Runs as a
+# persistent background root process.
+#
+# State directory: /run/ntsm/
+#   <profile>.refs      — active launcher count for this profile
+#   <profile>.user      — real user to send notifications as
+#   <profile>.gateway   — health-check landmark IP for this profile
+#   watchdog.pid        — PID of this daemon (manual/non-systemd installs)
+#
+# Health check: see health_check_ok() below. Deliberately never pings the
+# WireGuard Endpoint address itself — see the comment on WG_LANDMARK in
+# ntsm-common.sh for why that produces false "down" readings on full-tunnel
+# profiles.
+# ---------------------------------------------------------
+
+set -Eeuo pipefail
+
+NTSM_LOG_TAG="WTCHD"
+
+SELF_DIR="$(dirname "$(readlink -f "$0")")"
+NTSM_LIB="${SELF_DIR}/../lib/ntsm/ntsm-common.sh"
+[[ -f "${NTSM_LIB}" ]] || NTSM_LIB="${SELF_DIR}/ntsm-common.sh"
+# shellcheck source=/dev/null
+source "${NTSM_LIB}"
+
+require_root
+require_cmd wg ip
+
+# ==========================================================
+# TUNABLES
+# ==========================================================
+
+POLL_INTERVAL=15          # seconds between health-check polls
+TEARDOWN_GRACE=5          # seconds to wait after ref count hits zero
+HANDSHAKE_STALE_SECS=150  # ~6x the recommended 25s PersistentKeepalive
+DOWN_THRESHOLD=2          # consecutive failed polls before declaring "down"
+UP_THRESHOLD=1            # consecutive good polls before declaring "recovered"
+
+PID_FILE="${NTSM_STATE_DIR}/watchdog.pid"
+
+# ==========================================================
+# SINGLE INSTANCE GUARD
+#
+# Redundant under systemd (the unit itself is a singleton) but kept so a
+# manual/non-systemd install can't accidentally run two watchdogs.
+# ==========================================================
+
+mkdir -p "${NTSM_STATE_DIR}"
+
+if [[ -f "${PID_FILE}" ]]; then
+  existing_pid="$(cat "${PID_FILE}")"
+  if kill -0 "${existing_pid}" 2>/dev/null; then
+    log_info "Watchdog already running (PID ${existing_pid}) — exiting"
+    exit 0
+  else
+    log_warn "Stale PID file found (PID ${existing_pid} is dead) — replacing"
+  fi
+fi
+
+echo $$ > "${PID_FILE}"
+log_info "Watchdog started (PID $$)"
+
+declare -A MONITORED=()
+
+cleanup() {
+  log_info "Watchdog shutting down"
+  rm -f "${PID_FILE}"
+  local pid
+  for pid in "${MONITORED[@]}"; do
+    kill "${pid}" 2>/dev/null || true
+  done
+  exit 0
+}
+trap cleanup SIGTERM SIGINT
+
+# ==========================================================
+# HEALTH CHECK
+# ==========================================================
+
+# Seconds since the interface's last successful WireGuard handshake, or -1
+# if it has never handshaked.
+handshake_age() {
+  local profile="$1" iface="$2" ts
+  ts="$(ns_exec "${profile}" wg show "${iface}" latest-handshakes 2>/dev/null | awk '{print $2; exit}')"
+  if [[ -z "${ts}" || "${ts}" == "0" ]]; then
+    echo -1
+  else
+    echo $(( $(date +%s) - ts ))
+  fi
+}
+
+landmark_ok() {
+  local profile="$1" landmark="$2"
+  [[ -z "${landmark}" ]] && return 0
+  ns_exec "${profile}" ping -c1 -W2 "${landmark}" >/dev/null 2>&1
+}
+
+# The tunnel is considered healthy if the WireGuard handshake is fresh.
+# Only when the handshake is stale (or has never happened) do we fall back
+# to a direct reachability check against the profile's landmark — never
+# against the Endpoint itself.
+health_check_ok() {
+  local profile="$1" iface="$2" landmark="$3" age
+  age="$(handshake_age "${profile}" "${iface}")"
+
+  if (( age >= 0 && age < HANDSHAKE_STALE_SECS )); then
+    return 0
+  fi
+  landmark_ok "${profile}" "${landmark}"
+}
+
+# ==========================================================
+# PER-PROFILE MONITOR LOOP
+#
+# Requires DOWN_THRESHOLD consecutive failures before alerting (tolerates a
+# single dropped packet / transient blip) and only UP_THRESHOLD consecutive
+# successes to clear the alert (fast to recover, slow to alarm).
+# ==========================================================
+
+monitor_namespace() {
+  local profile="$1" iface gw_file landmark state fail_streak ok_streak
+
+  iface="$(profile_iface "${profile}")"
+  gw_file="$(profile_gw "${profile}")"
+  landmark=""
+  [[ -f "${gw_file}" ]] && landmark="$(cat "${gw_file}")"
+
+  state="up"
+  fail_streak=0
+  ok_streak=0
+
+  while true; do
+    sleep "${POLL_INTERVAL}"
+
+    namespace_exists "${profile}" || return 0
+    (( "$(ref_count "${profile}")" > 0 )) || return 0
+
+    if health_check_ok "${profile}" "${iface}" "${landmark}"; then
+      fail_streak=0
+      ok_streak=$(( ok_streak + 1 ))
+      if [[ "${state}" == "down" && "${ok_streak}" -ge "${UP_THRESHOLD}" ]]; then
+        state="up"
+        log_info "'${profile}' VPN recovered"
+        notify_user "${profile}" "normal" "NTSM — ${profile}" \
+          "VPN tunnel recovered. Internet restored."
+      fi
+    else
+      ok_streak=0
+      fail_streak=$(( fail_streak + 1 ))
+      if [[ "${state}" == "up" && "${fail_streak}" -ge "${DOWN_THRESHOLD}" ]]; then
+        state="down"
+        log_warn "'${profile}' VPN appears to be down"
+        notify_user "${profile}" "critical" "NTSM — ${profile}" \
+          "VPN tunnel is down.\nApps in this namespace have no internet access."
+      fi
+    fi
+  done
+}
+
+# ==========================================================
+# MAIN LOOP
+# ==========================================================
+
+while true; do
+  shopt -s nullglob
+  for refs_file in "${NTSM_STATE_DIR}"/*.refs; do
+    profile="$(basename "${refs_file}" .refs)"
+    refs="$(ref_count "${profile}")"
+
+    if (( refs > 0 )); then
+      if [[ -z "${MONITORED[${profile}]+set}" ]] || \
+         ! kill -0 "${MONITORED[${profile}]}" 2>/dev/null; then
+        log_info "Starting health monitor for '${profile}'"
+        monitor_namespace "${profile}" &
+        MONITORED["${profile}"]=$!
+      fi
+    else
+      log_info "No active sessions for '${profile}' — waiting ${TEARDOWN_GRACE}s"
+      sleep "${TEARDOWN_GRACE}"
+
+      # Re-check after the grace period in case a new launcher just
+      # incremented the ref count.
+      if (( "$(ref_count "${profile}")" <= 0 )); then
+        if [[ -n "${MONITORED[${profile}]+set}" ]]; then
+          kill "${MONITORED[${profile}]}" 2>/dev/null || true
+          unset "MONITORED[${profile}]"
+        fi
+
+        namespace_exists "${profile}" && stop_namespace "${profile}"
+
+        rm -f "${refs_file}" "$(profile_user "${profile}")" "$(profile_gw "${profile}")"
+      fi
+    fi
+  done
+  shopt -u nullglob
+
+  sleep 2
+done

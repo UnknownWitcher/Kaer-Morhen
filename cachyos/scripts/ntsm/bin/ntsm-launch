@@ -1,0 +1,159 @@
+#!/bin/bash
+# ---------------------------------------------------------
+# ntsm-launch — Launch an application through a WireGuard
+#               network namespace.
+#
+# Usage:
+#   ntsm-launch <wg_profile> <app> [app_args...]
+#
+# Examples:
+#   ntsm-launch cloudbox firefox
+#   ntsm-launch cloudbox firefox -p myprofile
+#   ntsm-launch cloudbox firefox -p myprofile --private-window
+#   ntsm-launch dadnet rustdesk
+#
+# Namespace teardown is owned by ntsm-watchdog (ref-count driven), not by
+# this script — see ntsm-watchdog for the health-check and cleanup logic.
+# ---------------------------------------------------------
+
+set -Eeuo pipefail
+
+SELF_DIR="$(dirname "$(readlink -f "$0")")"
+NTSM_LIB="${SELF_DIR}/../lib/ntsm/ntsm-common.sh"
+[[ -f "${NTSM_LIB}" ]] || NTSM_LIB="${SELF_DIR}/ntsm-common.sh"
+# shellcheck source=/dev/null
+source "${NTSM_LIB}"
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") <wg_profile> <app> [app_args...]
+
+Arguments:
+  wg_profile  WireGuard config name or full path.
+              Bare names resolve to ${NTSM_WG_DIR}/<name>.conf
+  app         Application to launch inside the namespace
+  app_args    Any arguments to pass to the application
+
+Examples:
+  $(basename "$0") cloudbox firefox
+  $(basename "$0") cloudbox firefox -p myprofile
+  $(basename "$0") cloudbox firefox -p myprofile --private-window
+  $(basename "$0") /etc/wireguard/cloudbox.conf firefox
+  $(basename "$0") dadnet rustdesk
+EOF
+  exit 0
+}
+
+[[ $# -ge 1 && ( "$1" == "-h" || "$1" == "--help" ) ]] && usage
+[[ $# -lt 2 ]] && { log_error "Missing required arguments."; usage; }
+
+require_root
+require_cmd wg ip sudo flock findmnt
+
+WG_ARG="$1"; shift
+APP="$1";    shift
+APP_ARGS=("$@")
+
+command -v "${APP}" >/dev/null 2>&1 || {
+  log_error "Application '${APP}' not found in PATH."
+  exit 1
+}
+
+resolve_profile "${WG_ARG}"          # -> PROFILE, WG_CONF, WG_IFACE
+check_conf_perms "${WG_CONF}"
+parse_wg_config "${WG_CONF}"         # -> WG_ADDR, WG_DNS, WG_ENDPOINT_HOST, WG_ENDPOINT_PORT, WG_LANDMARK
+
+TARGET_USER="${SUDO_USER:-${USER}}"
+TARGET_UID="$(id -u "${TARGET_USER}")"
+
+# ==========================================================
+# ENSURE WATCHDOG IS RUNNING
+# ==========================================================
+
+ensure_watchdog() {
+  if command -v systemctl >/dev/null 2>&1 && \
+     systemctl list-unit-files "${NTSM_WATCHDOG_UNIT}" >/dev/null 2>&1; then
+    if ! systemctl is-active --quiet "${NTSM_WATCHDOG_UNIT}"; then
+      log_info "Starting ${NTSM_WATCHDOG_UNIT}"
+      systemctl start "${NTSM_WATCHDOG_UNIT}"
+    fi
+    return
+  fi
+
+  # Fallback for a manual (non-systemd-unit) install.
+  local pid_file waited
+  pid_file="${NTSM_STATE_DIR}/watchdog.pid"
+  if [[ -f "${pid_file}" ]] && kill -0 "$(cat "${pid_file}")" 2>/dev/null; then
+    return
+  fi
+  if [[ ! -x "${NTSM_WATCHDOG_BIN}" ]]; then
+    log_error "Watchdog not found or not executable at '${NTSM_WATCHDOG_BIN}'."
+    log_error "Install ntsm-watchdog (or the systemd unit) first."
+    exit 1
+  fi
+  log_info "Starting watchdog daemon (no systemd unit installed)"
+  "${NTSM_WATCHDOG_BIN}" >> /var/log/ntsm-watchdog.log 2>&1 &
+  disown $!
+  waited=0
+  until [[ -f "${pid_file}" ]] || (( waited >= 5 )); do
+    sleep 1
+    waited=$(( waited + 1 ))
+  done
+  [[ -f "${pid_file}" ]] || \
+    log_warn "Watchdog did not report a PID within 5s — health monitoring may be unavailable."
+}
+
+mkdir -p "${NTSM_STATE_DIR}"
+ensure_watchdog
+
+# ==========================================================
+# NAMESPACE LIFECYCLE — locked for the whole create-or-attach + ref bump,
+# to close the race between two concurrent launches of the same profile.
+# ==========================================================
+
+ensure_namespace_and_ref() {
+  local profile="$1" iface="$2" addr="$3" dns="$4" conf="$5" user="$6" landmark="$7"
+  local stripped
+
+  if ! namespace_exists "${profile}"; then
+    stripped="$(write_stripped_conf "${conf}" "${profile}")"
+    start_namespace "${profile}" "${iface}" "${addr}" "${dns}" "${stripped}" \
+      >> "$(profile_log "${profile}")" 2>&1
+  else
+    log_info "Namespace '${profile}' already running — reusing"
+  fi
+
+  ref_increment "${profile}" "${user}" "${landmark}"
+  return 0
+}
+
+with_profile_lock "${PROFILE}" ensure_namespace_and_ref \
+  "${PROFILE}" "${WG_IFACE}" "${WG_ADDR}" "${WG_DNS}" "${WG_CONF}" "${TARGET_USER}" "${WG_LANDMARK}"
+
+# ==========================================================
+# LAUNCH APPLICATION
+# ==========================================================
+
+log_info "Launching '${APP}' as '${TARGET_USER}' inside namespace '${PROFILE}'"
+
+ns_exec "${PROFILE}" \
+  sudo -u "${TARGET_USER}" \
+    XDG_RUNTIME_DIR="/run/user/${TARGET_UID}" \
+    PULSE_SERVER="unix:/run/user/${TARGET_UID}/pulse/native" \
+    "${APP}" "${APP_ARGS[@]+"${APP_ARGS[@]}"}" &
+
+APP_PID=$!
+wait "${APP_PID}" || true
+
+# ==========================================================
+# DECREMENT REF — the watchdog owns teardown once refs hit zero.
+# ==========================================================
+
+ref_decrement "${PROFILE}"
+
+REMAINING="$(ref_count "${PROFILE}")"
+if (( REMAINING > 0 )); then
+  log_info "${REMAINING} session(s) still active in '${PROFILE}'"
+else
+  log_info "Last session in '${PROFILE}' closed — watchdog will tear it down shortly"
+fi

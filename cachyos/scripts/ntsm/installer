@@ -1,0 +1,48 @@
+#!/bin/bash
+# --------------------------
+
+set -Eeuo pipefail
+
+SELF_DIR="$(dirname "$(readlink -f "$0")")"
+USR_LOCAL="/usr/local"
+SYSTEMD_PATH="/etc/systemd/system"
+
+SELF_FILES=(
+    "${SELF_DIR}/lib/ntsm/ntsm-common.sh"
+    "${SELF_DIR}/bin/ntsm-launch"
+    "${SELF_DIR}/bin/ntsm-ctl"
+    "${SELF_DIR}/libexec/ntsm-watchdog"
+)
+INSTALL_PATH=(
+    "${USR_LOCAL}/lib/ntsm/ntsm-common.sh"
+    "${USR_LOCAL}/bin/ntsm-launch"
+    "${USR_LOCAL}/bin/ntsm-ctl"
+    "${USR_LOCAL}/libexec/ntsm-watchdog"
+)
+
+if [[ "${#SELF_FILES[@]}" -ne "${#INSTALL_PATH[@]}" ]]; then
+    printf "inaccurate file and install paths \n"
+    exit 1
+fi
+
+printf 'Creating Directories\n'
+
+sudo install -d "${USR_LOCAL}/lib/ntsm" "${USR_LOCAL}/libexec" "${USR_LOCAL}/bin" && {
+        printf "[success] %s, %s, %s\n" "${USR_LOCAL}/lib/ntsm" "${USR_LOCAL}/libexec" "${USR_LOCAL}/bin"
+    } || {
+        printf "[ failed] %s, %s, %s\n" "${USR_LOCAL}/lib/ntsm" "${USR_LOCAL}/libexec" "${USR_LOCAL}/bin"
+    }
+
+for i in "${!SELF_FILES[@]}"; do
+    sudo install -m 755 "${SELF_FILES[${i}]}" "${INSTALL_PATH[${i}]}" && {
+        printf "[success] %s => %s\n" "${SELF_FILES[${i}]}" "${INSTALL_PATH[${i}]}"
+    } || {
+        printf "[ failed] %s =x %s\n" "${SELF_FILES[${i}]}" "${INSTALL_PATH[${i}]}"
+    }
+done
+
+sudo install -m 644 "${SELF_DIR}/systemd/ntsm-watchdog.service" "${SYSTEMD_PATH}/ntsm-watchdog.service" && {
+        printf "[success] %s => %s\n" "${SELF_DIR}/systemd/ntsm-watchdog.service" "${SYSTEMD_PATH}/ntsm-watchdog.service"
+    } || {
+        printf "[ failed] %s =x %s\n" "${SELF_DIR}/systemd/ntsm-watchdog.service" "${SYSTEMD_PATH}/ntsm-watchdog.service"
+    }
