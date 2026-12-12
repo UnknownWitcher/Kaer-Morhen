@@ -1,7 +1,8 @@
 # ntsm — install & test notes
 
-Files here mirror their intended final locations. I haven't touched your
-system — copy these into place yourself:
+>AFTER WRITING THIS SCRIPT MYSELF, I HAD AI REVIEW THE CODE AND IMPROVE IT WHERE NEEDED, THEN I REVIEWED AND TESTED THE CODE AGAIN, THIS IS JUST SOME INFORMATION FROM THE AI THAT I KEPT.
+
+Files here mirror their intended final locations.
 
 ```
 ntsm/lib/ntsm-common.sh      -> /usr/local/lib/ntsm/ntsm-common.sh
@@ -36,7 +37,7 @@ A sudoers snippet for that (adjust the username):
 
 ```
 # /etc/sudoers.d/ntsm — edit with visudo -f
-martin ALL=(root) NOPASSWD: /usr/local/bin/ntsm-launch, /usr/local/bin/ntsm-ctl
+username ALL=(root) NOPASSWD: /usr/local/bin/ntsm-launch, /usr/local/bin/ntsm-ctl
 ```
 
 ### Config file permissions
@@ -93,6 +94,3 @@ Straight from the plan's testing section — do these once installed:
    path, specifically for your "IP changes, I edit the config" workflow).
 6. `shellcheck` all four files if you have it installed locally — it
    wasn't available in this sandbox to run for you.
-
-See the full plan (assessment, all identified bugs, and rationale) at:
-`~/.claude/plans/home-martin-projects-ntsm-ntsm-launch-h-sprightly-star.md`
